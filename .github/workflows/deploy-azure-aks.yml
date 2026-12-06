@@ -1,0 +1,74 @@
+name: Deploy DarSyria to Azure AKS
+
+# Manual execution only
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  ACR_NAME: darsyriaregistry
+  RESOURCE_GROUP: darsyria-rg
+  AKS_NAME: darsyria-aks
+  IMAGE_NAME: darsyria-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # 1. Download source code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Authenticate with Azure
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 3. Authenticate Docker with ACR
+      - name: Login to ACR
+        run: az acr login --name $ACR_NAME
+
+      # 4. Build and push image
+      - name: Build and push image
+        run: |
+          IMAGE="$ACR_NAME.azurecr.io/$IMAGE_NAME:$GITHUB_SHA"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      # 5. Install kubelogin
+      - name: Setup kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: latest
+
+      # 6. Connect to Kubernetes
+      - name: Set AKS context
+        uses: azure/aks-set-context@v3
+        with:
+          resource-group: ${{ env.RESOURCE_GROUP }}
+          cluster-name: ${{ env.AKS_NAME }}
+          admin: 'false'
+          use-kubelogin: 'true'
+
+      # 7. Deploy application
+      - name: Deploy application
+        run: |
+          IMAGE="$ACR_NAME.azurecr.io/$IMAGE_NAME:$GITHUB_SHA"
+          kubectl set image -f k8s/deployment.yaml \
+            backend="$IMAGE" --local -o yaml | kubectl apply -f -
+          kubectl apply -f k8s/service.yaml
+
+      # 8. Verify deployment
+      - name: Verify deployment
+        run: |
+          kubectl rollout status deployment/darsyria-api --timeout=300s
+          kubectl get pods
+          kubectl get services
