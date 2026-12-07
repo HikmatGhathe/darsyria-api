@@ -1,6 +1,5 @@
 name: Deploy DarSyria to Azure AKS
 
-# Manual execution only
 on:
   workflow_dispatch:
 
@@ -20,11 +19,62 @@ jobs:
 
     steps:
 
+      # ============================
+      # CI - Continuous Integration
+      # ============================
+
       # 1. Download source code
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. Authenticate with Azure
+      # 2. Set up Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. Install dependencies
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install ruff
+
+      # 4. Validate Python syntax
+      - name: Validate Python code
+        run: python -m compileall -q app
+
+      # 5. Code quality checks
+      - name: Lint Python code
+        run: ruff check app --select E9,F63,F7,F82
+
+      # 6. Basic schema test
+      - name: Test chat request validation
+        run: |
+          python - <<'PY'
+          from uuid import uuid4
+          from app.schemas.chat import ChatRequest
+
+          request = ChatRequest(
+              conversation_id=uuid4(),
+              message="Test question",
+              locale="en"
+          )
+
+          assert request.message == "Test question"
+          print("Chat schema test passed")
+          PY
+
+      # 7. Build Docker image
+      - name: Build Docker image
+        run: |
+          IMAGE="$ACR_NAME.azurecr.io/$IMAGE_NAME:$GITHUB_SHA"
+          docker build -t "$IMAGE" .
+
+      # ============================
+      # CD - Continuous Delivery
+      # ============================
+
+      # 8. Authenticate with Azure
       - name: Azure Login
         uses: azure/login@v2
         with:
@@ -32,43 +82,63 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # 3. Authenticate Docker with ACR
+      # 9. Authenticate Docker with ACR
       - name: Login to ACR
         run: az acr login --name $ACR_NAME
 
-      # 4. Build and push image
-      - name: Build and push image
+      # 10. Push Docker image
+      - name: Push image to ACR
         run: |
           IMAGE="$ACR_NAME.azurecr.io/$IMAGE_NAME:$GITHUB_SHA"
-          docker build -t "$IMAGE" .
           docker push "$IMAGE"
 
-      # 5. Install kubelogin
+      # 11. Install kubelogin
       - name: Setup kubelogin
         uses: azure/use-kubelogin@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           kubelogin-version: latest
 
-      # 6. Connect to Kubernetes
+      # 12. Connect to AKS
       - name: Set AKS context
-        uses: azure/aks-set-context@v3
+        uses: azure/aks-set-context@v5
         with:
           resource-group: ${{ env.RESOURCE_GROUP }}
           cluster-name: ${{ env.AKS_NAME }}
           admin: 'false'
           use-kubelogin: 'true'
 
-      # 7. Deploy application
+      # 13. Deploy application
       - name: Deploy application
+        id: deployment
         run: |
           IMAGE="$ACR_NAME.azurecr.io/$IMAGE_NAME:$GITHUB_SHA"
+
           kubectl set image -f k8s/deployment.yaml \
             backend="$IMAGE" --local -o yaml | kubectl apply -f -
+
           kubectl apply -f k8s/service.yaml
 
-      # 8. Verify deployment
+      # 14. Verify deployment
       - name: Verify deployment
         run: |
           kubectl rollout status deployment/darsyria-api --timeout=300s
+          kubectl get deployments
           kubectl get pods
           kubectl get services
+
+      # 15. Application health check
+      - name: Health check
+        run: |
+          kubectl exec deployment/darsyria-api -c backend -- \
+            python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health', timeout=10).read())"
+
+      # 16. Troubleshooting on failure
+      - name: Deployment diagnostics
+        if: failure() && steps.deployment.outcome != 'skipped'
+        run: |
+          kubectl get pods
+          kubectl get events --sort-by=.metadata.creationTimestamp
+          kubectl describe deployment darsyria-api
+          kubectl logs -l app=darsyria-api --tail=100
