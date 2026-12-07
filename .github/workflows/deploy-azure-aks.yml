@@ -9,7 +9,7 @@ permissions:
 
 env:
   ACR_NAME: darsyriaregistry
-  RESOURCE_GROUP: darsyria-rg
+  RESOURCE_GROUP: darsyria-aks-rg
   AKS_NAME: darsyria-aks
   IMAGE_NAME: darsyria-api
 
