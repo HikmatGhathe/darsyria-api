@@ -42,7 +42,7 @@ terraform init
 terraform plan -out=aks.tfplan
 ```
 
-Review the plan and all costs before any authorized apply. Do not reuse the old resource group; if the proposed resource group already exists, choose another name or explicitly import appropriate resources. ACR names are globally unique; adjust acr_name if necessary.
+Review the plan and all costs before any authorized apply. The new resource group has prevent_destroy enabled as a safety guard; deliberate cleanup requires reviewing and removing that guard first. Do not reuse the old resource group; if the proposed resource group already exists, choose another name or explicitly import appropriate resources. ACR names are globally unique; adjust acr_name if necessary.
 
 After provisioning, set the three GitHub Actions secrets from the corresponding outputs: AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID. Keep ACR_NAME, RESOURCE_GROUP and AKS_NAME in deploy-azure-aks.yml aligned with the outputs. The registry hostname in k8s/deployment.yaml is a placeholder overridden by the pipeline; update it for direct manual deployment. The OIDC credential trusts only the configured branch. If moving to main, update the trust deliberately. GitHub workflow_dispatch requires the workflow to exist on the default branch before it can be manually dispatched. Do not merge this interview branch simply to trigger a run.
 
