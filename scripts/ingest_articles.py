@@ -59,6 +59,7 @@ def split_into_chunks(text: str) -> list[tuple[str, str | None]]:
     Split text into chunks while trying to preserve markdown section boundaries.
     Returns (chunk_text, section_heading) pairs.
     """
+    # Zuerst teile ich den Text anhand der Markdown-Überschriften in einzelne Abschnitte auf.
     sections = re.compile(r"\n(?=##+\s)").split(text)
     chunks: list[tuple[str, str | None]] = []
 
@@ -67,20 +68,24 @@ def split_into_chunks(text: str) -> list[tuple[str, str | None]]:
         if not section:
             continue
 
+        # Die Überschriften behalte ich als Metadaten.
         heading_match = re.match(r"^(##+\s.+?)$", section, re.MULTILINE)
         section_name = (
             heading_match.group(1).strip("#").strip() if heading_match else None
         )
 
+        # Abschnitte mit maximal 1500 Zeichen bleiben vollständig erhalten.
         if len(section) <= MAX_CHARS_PER_CHUNK:
             chunks.append((section, section_name))
             continue
 
+        # Längere Abschnitte teile ich in Chunks mit maximal 1500 Zeichen auf.
         start = 0
         while start < len(section):
             end = min(start + MAX_CHARS_PER_CHUNK, len(section))
             chunk = section[start:end]
 
+            # Dabei versuche ich, den Text an einem Satz- oder Absatzende zu trennen.
             if end < len(section):
                 last_period = chunk.rfind(". ")
                 last_paragraph = chunk.rfind("\n\n")
@@ -96,6 +101,7 @@ def split_into_chunks(text: str) -> list[tuple[str, str | None]]:
             if end >= len(section):
                 break
 
+            # Mit 200 Zeichen Überlappung bleibt der Kontext zwischen den Chunks besser erhalten.
             next_start = end - OVERLAP_CHARS
             start = next_start if next_start > start else end
 
@@ -116,11 +122,13 @@ def ingest_file(file_path: Path) -> None:
     slug = file_path.stem
     logger.info("Ingesting %s", slug)
 
+    # Ich lese den Artikel ein und zerlege ihn in Chunks.
     title, last_reviewed_str, body = parse_markdown(file_path)
     chunks = split_into_chunks(body)
     logger.info("%s: %d chunks", slug, len(chunks))
 
     chunk_texts = [content for content, _section in chunks]
+    # Für jeden Chunk erzeuge ich mit dem lokalen Embedding-Modell einen Vektor.
     embeddings = embed_texts(chunk_texts, input_type="passage")
     logger.info("%s: embeddings generated", slug)
 
@@ -129,6 +137,7 @@ def ingest_file(file_path: Path) -> None:
         existing = db.execute(
             select(Article).where(Article.slug == slug)
         ).scalar_one_or_none()
+        # Beim erneuten Import ersetze ich den Artikel anhand seines eindeutigen Slugs.
         if existing:
             db.delete(existing)
             db.commit()
@@ -145,6 +154,7 @@ def ingest_file(file_path: Path) -> None:
         db.add(article)
         db.flush()
 
+        # Ich speichere Text, Vektor, Position und Überschrift gemeinsam in PostgreSQL.
         for position, ((content, section), embedding) in enumerate(
             zip(chunks, embeddings, strict=True)
         ):
