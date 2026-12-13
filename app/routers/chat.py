@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
+# Über diesen FastAPI-Endpunkt verarbeite ich Chat-Anfragen; das Rate Limit liegt bei 15 Anfragen pro Stunde.
 @router.post("", response_model=ChatResponse)
 @limiter.limit("15/hour")
 async def post_chat(
@@ -33,6 +34,7 @@ async def post_chat(
     user_id = current_user.id if current_user else None
 
     # Persist the user's message
+    # Ich speichere die Benutzerfrage mit ihrer Conversation-ID in der Datenbank.
     user_msg = ChatMessage(
         user_id=user_id,
         conversation_id=payload.conversation_id,
@@ -44,10 +46,12 @@ async def post_chat(
     db.commit()
 
     # Convert history to plain dicts for the LLM
+    # Den Gesprächsverlauf übernehme ich aus der Anfrage des Frontends.
     history = [{"role": m.role, "content": m.content} for m in payload.history]
 
     # Retrieve relevant DarSyria article excerpts for source-grounded answers.
     try:
+        # Für die aktuelle Frage suche ich die drei ähnlichsten Textabschnitte aus der Wissensdatenbank.
         retrieved_chunks = retrieve_article_chunks(
             db,
             query=payload.message,
@@ -64,6 +68,7 @@ async def post_chat(
 
     # Call the chat LLM (OpenAI-compatible provider, configured via env)
     try:
+        # Ich übergebe Frage, Verlauf und gefundenen Kontext an das externe LLM.
         result = await generate_chat_response(
             user_message=payload.message,
             history=history,
@@ -78,6 +83,7 @@ async def post_chat(
         )
 
     # Persist the assistant's reply
+    # Ich speichere die Antwort sowie Modell, Tokenverbrauch und Antwortzeit.
     assistant_msg = ChatMessage(
         user_id=user_id,
         conversation_id=payload.conversation_id,
@@ -93,6 +99,7 @@ async def post_chat(
     db.commit()
     db.refresh(assistant_msg)
 
+    # Zum Schluss liefere ich die strukturierte Chat-Antwort an das Frontend zurück.
     return ChatResponse(
         conversation_id=payload.conversation_id,
         content=result["content"],

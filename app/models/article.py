@@ -11,6 +11,7 @@ from app.database import Base
 EMBEDDING_DIM = settings.embedding_dimensions
 
 
+# In dieser Tabelle speichere ich die vollständigen Artikel mit ihren Metadaten.
 class Article(Base):
     __tablename__ = "articles"
 
@@ -38,6 +39,7 @@ class Article(Base):
         return f"<Article slug={self.slug} locale={self.locale}>"
 
 
+# In einer separaten Tabelle speichere ich die einzelnen Chunks und verknüpfe sie mit dem Artikel.
 class ArticleChunk(Base):
     __tablename__ = "article_chunks"
 
@@ -51,12 +53,14 @@ class ArticleChunk(Base):
     )
     position = Column(Integer, nullable=False)
     content = Column(Text, nullable=False)
+    # Mit pgvector speichere ich pro Chunk einen Vektor mit standardmäßig 1024 Dimensionen.
     embedding = Column(Vector(EMBEDDING_DIM), nullable=False)
     section = Column(String(500), nullable=True)
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+# Für die Kosinusdistanz-Suche verwende ich einen IVFFlat-Index mit 100 Listen.
 Index(
     "ix_article_chunks_embedding",
     ArticleChunk.embedding,

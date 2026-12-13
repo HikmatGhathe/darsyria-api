@@ -30,6 +30,7 @@ _model: TextEmbedding | None = None
 
 def get_model() -> TextEmbedding:
     global _model
+    # Ich lade das Modell beim ersten Aufruf und verwende es danach erneut.
     if _model is None:
         logger.info("Loading embedding model: %s", settings.embedding_model)
         _model = TextEmbedding(model_name=settings.embedding_model)
@@ -40,6 +41,7 @@ def get_model() -> TextEmbedding:
 def _prepare_text(text: str, input_type: EmbeddingInputType) -> str:
     normalized = " ".join(text.split())
     model_name = settings.embedding_model.lower()
+    # Für das E5-Modell unterscheide ich Suchanfragen (query) und Dokumente (passage).
     if "e5" in model_name:
         prefix = "query" if input_type == "query" else "passage"
         return f"{prefix}: {normalized}"
@@ -56,9 +58,11 @@ def embed_texts(
 
     model = get_model()
     prepared = [_prepare_text(text, input_type) for text in texts]
+    # Ich erzeuge die Embeddings lokal auf dem Server, ohne externe Embedding-API.
     embeddings = list(model.embed(prepared))
     vectors = [vec.tolist() for vec in embeddings]
 
+    # Ich prüfe, ob jeder Vektor die konfigurierten 1024 Dimensionen besitzt.
     for vector in vectors:
         if len(vector) != settings.embedding_dimensions:
             raise ValueError(

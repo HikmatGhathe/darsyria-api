@@ -24,10 +24,13 @@ def retrieve_article_chunks(
     limit: int = 3,
 ) -> list[RetrievedChunk]:
     """Retrieve the most similar article chunks for a user query."""
+    # Ich wandle die Benutzerfrage mit demselben Embedding-Modell in einen Vektor um.
     query_embedding = embed_text(query, input_type="query")
+    # Mit pgvector berechne ich die Kosinusdistanz; je kleiner sie ist, desto ähnlicher sind die Vektoren.
     distance = ArticleChunk.embedding.cosine_distance(query_embedding).label("distance")
     locales = {locale, "en"}
 
+    # Ich filtere nach der gewünschten Sprache und Englisch und wähle standardmäßig die drei ähnlichsten Chunks aus.
     rows = db.execute(
         select(
             Article.slug,
@@ -61,6 +64,7 @@ def format_retrieval_context(chunks: list[RetrievedChunk]) -> str:
     if not chunks:
         return ""
 
+    # Ich formatiere die gefundenen Texte mit Quellenkennung und Titel als Kontext für das LLM.
     parts = []
     for index, chunk in enumerate(chunks, start=1):
         section = f", section: {chunk.section}" if chunk.section else ""

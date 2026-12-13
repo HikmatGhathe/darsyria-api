@@ -8,6 +8,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+# Ich definiere sprachabhängige System-Prompts mit fachlichen Grenzen und Regeln für die Antworten.
 SYSTEM_PROMPTS = {
     "en": """You are DarSyria's assistant, helping the Syrian diaspora understand real estate in Syria after the December 2024 transition.
 
@@ -74,6 +75,7 @@ async def generate_chat_response(
         locale = "en"
 
     system_prompt = SYSTEM_PROMPTS[locale]
+    # Ich ergänze den System-Prompt um die gefundenen Dokumentabschnitte und Regeln zur Quellenangabe.
     if retrieved_context:
         system_prompt = (
             f"{system_prompt}\n\n"
@@ -88,10 +90,12 @@ async def generate_chat_response(
             "claims."
         )
 
+    # Ich kombiniere System-Prompt, Gesprächsverlauf und aktuelle Benutzerfrage.
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(history)
     messages.append({"role": "user", "content": user_message})
 
+    # Ich verwende eine OpenAI-kompatible Schnittstelle; den Anbieter und das Modell konfiguriere ich über Umgebungsvariablen.
     payload = {
         "model": settings.chat_model,
         "messages": messages,
@@ -103,6 +107,7 @@ async def generate_chat_response(
         "Content-Type": "application/json",
     }
 
+    # Ich sende die Anfrage asynchron mit einem Timeout von 90 Sekunden und messe die Antwortzeit.
     start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
@@ -117,6 +122,7 @@ async def generate_chat_response(
 
     elapsed_ms = int((time.perf_counter() - start) * 1000)
 
+    # Ich prüfe die API-Antwort und behandle Fehler statt eine Antwort zu erfinden.
     if response.status_code != 200:
         logger.error("Chat LLM returned %s: %s", response.status_code, response.text)
         raise LLMError(f"Chat LLM returned status {response.status_code}")
@@ -131,6 +137,7 @@ async def generate_chat_response(
         logger.error("Chat LLM response had no content: %s", data)
         raise LLMError("Chat LLM returned empty response")
 
+    # Ich gebe Antwort, Modell, Tokenverbrauch und Latenz für die weitere Verarbeitung zurück.
     usage = data.get("usage") or {}
     return {
         "content": content.strip(),

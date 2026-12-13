@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     # Chat LLM — any OpenAI-compatible provider (Groq, OpenAI, Together,
     # OpenRouter, or Ollama's own /v1 endpoint). Set LLM_BASE_URL to the
     # provider's base, e.g. https://api.groq.com/openai/v1
+    # Ich konfiguriere die LLM-Schnittstelle über Umgebungsvariablen, damit ich den Anbieter ohne Codeänderung wechseln kann.
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
@@ -79,6 +80,7 @@ class Settings(BaseSettings):
         return self.llm_model or self.ollama_model
 
     # RAG / Embeddings
+    # Für das Retrieval verwende ich multilingual-e5-large mit 1024 Dimensionen und lokale Markdown-Artikel als Wissensbasis.
     article_source_dir: str = "content/articles"
     embedding_model: str = "intfloat/multilingual-e5-large"
     embedding_dimensions: int = 1024
