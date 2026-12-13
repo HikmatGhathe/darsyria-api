@@ -5,7 +5,9 @@ connecting real-estate companies in Syria with the Syrian diaspora in Europe.
 This repo is the **FastAPI service**; the web frontend lives in
 **[darsyria](https://github.com/HikmatGhathe/darsyria)** (Next.js).
 
-> Personal/portfolio project.
+DarSyria is owned by a company based in the United Arab Emirates.
+[@HikmatGhathe](https://github.com/HikmatGhathe) works remotely for the company
+as a cloud engineer, developing the platform and managing its infrastructure.
 
 ---
 
